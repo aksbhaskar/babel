@@ -8,6 +8,7 @@ the API documentation shows those parts.
    :maxdepth: 2
 
    catalog
+   compile
    extract
    mofile
    pofile

@@ -34,13 +34,13 @@ from babel import Locale, localedata
 from babel import __version__ as VERSION
 from babel.core import UnknownLocaleError
 from babel.messages.catalog import DEFAULT_HEADER, Catalog
+from babel.messages.compile import compile_catalog as _compile_catalog
 from babel.messages.extract import (
     DEFAULT_KEYWORDS,
     DEFAULT_MAPPING,
     check_and_call_extract_file,
     extract_from_dir,
 )
-from babel.messages.mofile import write_mo
 from babel.messages.pofile import read_po, write_po
 from babel.util import LOCALTZ
 
@@ -339,68 +339,42 @@ class CompileCatalog(CommandMixin):
             self.log.error('%d errors encountered.', n_errors)
         return 1 if n_errors else 0
 
-    def _get_po_mo_triples(self, domain: str):
-        if not self.input_file:
-            dir_path = pathlib.Path(self.directory)
-            if self.locale:
-                lc_messages_path = dir_path / self.locale / "LC_MESSAGES"
-                po_file = lc_messages_path / f"{domain}.po"
-                yield self.locale, po_file, po_file.with_suffix(".mo")
-            else:
-                for locale_path in dir_path.iterdir():
-                    po_file = locale_path / "LC_MESSAGES" / f"{domain}.po"
-                    if po_file.exists():
-                        yield locale_path.name, po_file, po_file.with_suffix(".mo")
-        else:
-            po_file = pathlib.Path(self.input_file)
-            if self.output_file:
-                mo_file = pathlib.Path(self.output_file)
-            else:
-                mo_file = (
-                    pathlib.Path(self.directory) / self.locale / "LC_MESSAGES" / f"{domain}.mo"
-                )
-            yield self.locale, po_file, mo_file
-
     def _run_domain(self, domain):
-        locale_po_mo_triples = list(self._get_po_mo_triples(domain))
-        if not locale_po_mo_triples:
-            raise OptionError(f'no message catalogs found for domain {domain!r}')
+        try:
+            result = _compile_catalog(
+                directory=self.directory,
+                input_file=self.input_file,
+                output_file=self.output_file,
+                locale=self.locale,
+                domains=(domain,),
+                use_fuzzy=self.use_fuzzy,
+            )
+        except FileNotFoundError as exc:
+            if exc.filename is None:
+                raise OptionError(str(exc)) from exc
+            raise
 
         catalogs_and_errors = {}
-
-        for locale, po_file, mo_file in locale_po_mo_triples:
-            with open(po_file, 'rb') as infile:
-                catalog = read_po(infile, locale)
-
+        for item in result.catalogs:
             if self.statistics:
-                translated = 0
-                for message in list(catalog)[1:]:
-                    if message.string:
-                        translated += 1
-                percentage = 0
-                if len(catalog):
-                    percentage = translated * 100 // len(catalog)
                 self.log.info(
                     '%d of %d messages (%d%%) translated in %s',
-                    translated,
-                    len(catalog),
-                    percentage,
-                    po_file,
+                    item.statistics.translated,
+                    item.statistics.total,
+                    item.statistics.percentage,
+                    item.po_file,
                 )
 
-            if catalog.fuzzy and not self.use_fuzzy:
-                self.log.info('catalog %s is marked as fuzzy, skipping', po_file)
+            if item.skipped:
+                self.log.info('catalog %s is marked as fuzzy, skipping', item.po_file)
                 continue
 
-            catalogs_and_errors[catalog] = catalog_errors = list(catalog.check())
-            for message, errors in catalog_errors:
+            catalogs_and_errors[item.catalog] = item.errors
+            for message, errors in item.errors:
                 for error in errors:
-                    self.log.error('error: %s:%d: %s', po_file, message.lineno, error)
+                    self.log.error('error: %s:%d: %s', item.po_file, message.lineno, error)
 
-            self.log.info('compiling catalog %s to %s', po_file, mo_file)
-
-            with open(mo_file, 'wb') as outfile:
-                write_mo(outfile, catalog, use_fuzzy=self.use_fuzzy)
+            self.log.info('compiling catalog %s to %s', item.po_file, item.mo_file)
 
         return catalogs_and_errors
 

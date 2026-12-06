@@ -96,6 +96,9 @@ If neither the ``input_file`` nor the ``locale`` option is set, this command
 looks for all catalog files in the base directory that match the given domain,
 and compiles each of them to MO files in the same directory.
 
+To compile catalogs programmatically from Python code, use
+:func:`babel.messages.compile_catalog`.
+
 
 extract
 =======

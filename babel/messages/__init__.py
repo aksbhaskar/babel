@@ -13,9 +13,19 @@ from babel.messages.catalog import (
     Message,
     TranslationError,
 )
+from babel.messages.compile import (
+    CatalogStatistics,
+    CompiledCatalog,
+    CompileResult,
+    compile_catalog,
+)
 
 __all__ = [
     "Catalog",
+    "CatalogStatistics",
+    "CompileResult",
+    "CompiledCatalog",
     "Message",
     "TranslationError",
+    "compile_catalog",
 ]

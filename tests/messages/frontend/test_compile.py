@@ -41,3 +41,11 @@ def test_no_directory_or_input_file_specified(compile_catalog_cmd):
     compile_catalog_cmd.output_file = 'dummy'
     with pytest.raises(OptionError):
         compile_catalog_cmd.finalize_options()
+
+
+def test_no_catalogs_found_raises_option_error(compile_catalog_cmd, tmp_path):
+    compile_catalog_cmd.directory = str(tmp_path)
+    compile_catalog_cmd.domain = 'missing'
+    compile_catalog_cmd.finalize_options()
+    with pytest.raises(OptionError, match='no message catalogs found'):
+        compile_catalog_cmd.run()
