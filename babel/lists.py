@@ -21,6 +21,7 @@ from collections.abc import Sequence
 from typing import Literal
 
 from babel.core import Locale, default_locale
+from babel.localedata import LocaleDataDict
 
 _DEFAULT_LOCALE = default_locale()  # TODO(3.0): Remove this.
 
@@ -106,11 +107,26 @@ def format_list(
         return patterns['2'].format(*lst)
 
     result = patterns['start'].format(lst[0], lst[1])
-    for elem in lst[2:-1]:
-        result = patterns['middle'].format(result, elem)
-    result = patterns['end'].format(result, lst[-1])
+    middle = lst[2:-1]
+    # Join simple CLDR separators once instead of copying the growing prefix
+    # for every item. On short lists the checks cost more than the copies.
+    if (
+        (type(lst) is list or type(lst) is tuple)
+        and len(middle) >= 8
+        and (type(patterns) is dict or type(patterns) is LocaleDataDict)
+        and type(result) is str
+        and all(type(item) is str for item in middle)
+    ):
+        pattern = patterns['middle']
+        if type(pattern) is str and pattern.startswith('{0}') and pattern.endswith('{1}'):
+            separator = pattern[3:-3]
+            if '{' not in separator and '}' not in separator:
+                result = separator.join([result, *middle])
+                return patterns['end'].format(result, lst[-1])
 
-    return result
+    for elem in middle:
+        result = patterns['middle'].format(result, elem)
+    return patterns['end'].format(result, lst[-1])
 
 
 # Based on CLDR 45's root.xml file's `<alias>`es.

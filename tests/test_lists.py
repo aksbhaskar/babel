@@ -27,6 +27,31 @@ def test_format_list_error():
         lists.format_list(['a', 'b', 'c'], style='orange', locale='en')
 
 
+@pytest.mark.parametrize(
+    ('pattern', 'expected'),
+    [
+        ('{0} / {1}', 'a+b / c / d / e / f / g / h / i / j&k'),
+        ('{0}{1}', 'a+bcdefghij&k'),
+        ('{1}:{0}', 'j:i:h:g:f:e:d:c:a+b&k'),
+        ('{0}{{x}}{1}', 'a+b{x}c{x}d{x}e{x}f{x}g{x}h{x}i{x}j&k'),
+    ],
+)
+def test_format_list_middle_patterns(monkeypatch, pattern, expected):
+    patterns = {'start': '{0}+{1}', 'middle': pattern, 'end': '{0}&{1}'}
+    monkeypatch.setattr(lists, '_resolve_list_style', lambda *_: patterns)
+    assert lists.format_list(tuple('abcdefghijk'), locale='en') == expected
+
+
+def test_format_list_middle_custom_format():
+    class Upper(str):
+        def __format__(self, spec):
+            return self.upper()
+
+    items = list('abcdefghijkl')
+    items[2] = Upper('c')
+    assert lists.format_list(items, locale='en') == 'a, b, C, d, e, f, g, h, i, j, k, and l'
+
+
 def test_issue_1098():
     one_foot = units.format_unit(1, "length-foot", length="short", locale="zh_CN")
     five_inches = units.format_unit(5, "length-inch", length="short", locale="zh_CN")
